@@ -16,6 +16,8 @@ Cocoon itself is closed-source, so this can't be a button inside Now Playing. In
 - The current game is your RetroAchievements "last game", which your emulator updates as you play. The list refreshes every 30 s, so new unlocks show up while you play on the top screen.
 - Filter by All / Locked / Unlocked / Missable. Missable uses the tag set-makers give achievements you can permanently miss. A gold border means a hardcore unlock.
 - Tap an achievement to see its comments. *Open on RetroAchievements* opens the full page.
+- **Save trackers** (list button at the top): add a self-contained tracker page (`.html`, like the Hobbit Save Tracker) and the save file it reads, e.g. `Mcd001.ps2`. The app shows the page with your save already loaded and reloads it whenever the save file changes (checked every 3 s). If you add a tracker while playing a game, it's linked to that game and a "Save tracker" button appears under the game card.
+  - Works with any page that loads its save through a file box (`<input type="file">`). A page can instead define `window.onTrackerSave = file => …` to receive the save directly (handy for keeping scroll position).
 - It follows the system's light or dark mode. The colours are at the top of `MainActivity.kt`, so you can match your Cocoon theme.
 
 Every push to `main` builds a new APK through GitHub Actions and publishes it as its own release (`v1.0.<build number>`). All builds use the same signing key, so updates install over the old version.

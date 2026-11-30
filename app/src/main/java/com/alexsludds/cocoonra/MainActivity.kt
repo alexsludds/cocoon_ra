@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -129,6 +130,11 @@ fun App(prefs: android.content.SharedPreferences) {
     var err by remember { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf<Ach?>(null) }
     var tick by remember { mutableIntStateOf(0) }
+    var trackers by remember { mutableStateOf(loadTrackers(prefs)) }
+    var trackerList by remember { mutableStateOf(false) }
+    var editTracker by remember { mutableStateOf<Tracker?>(null) }
+    var viewTracker by remember { mutableStateOf<Tracker?>(null) }
+    fun setTrackers(l: List<Tracker>) { trackers = l; saveTrackers(prefs, l) }
 
     LaunchedEffect(user, key, editing, tick) {
         if (editing) return@LaunchedEffect
@@ -138,29 +144,45 @@ fun App(prefs: android.content.SharedPreferences) {
             delay(30_000)
         }
     }
-    BackHandler(open != null) { open = null }
+    BackHandler(open != null || trackerList || editTracker != null || viewTracker != null) {
+        when { viewTracker != null -> viewTracker = null; editTracker != null -> editTracker = null; open != null -> open = null; else -> trackerList = false }
+    }
 
     when {
         editing -> Setup(user, key) { u, k -> prefs.edit().putString("u", u).putString("k", k).apply(); user = u; key = k; editing = false }
+        viewTracker != null -> TrackerView(viewTracker!!) { viewTracker = null }
+        editTracker != null -> TrackerEdit(editTracker!!, game,
+            onSave = { t -> setTrackers(if (trackers.any { it.id == t.id }) trackers.map { if (it.id == t.id) t else it } else trackers + t); editTracker = null; trackerList = true },
+            onDelete = { setTrackers(trackers.filter { it.id != editTracker!!.id }); editTracker = null },
+            onBack = { editTracker = null })
+        trackerList -> TrackerList(trackers, onBack = { trackerList = false }, onOpen = { viewTracker = it }, onEdit = { editTracker = it },
+            onAdd = { editTracker = Tracker("", "", "", "", 0, "") })
         open != null -> Detail(open!!, Ra(user, key)) { open = null }
-        else -> Main(game, err, onRefresh = { tick++ }, onSettings = { editing = true }, onOpen = { open = it })
+        else -> Main(game, err, trackers.filter { it.gameId != 0 && it.gameId == game?.id }, onRefresh = { tick++ }, onSettings = { editing = true },
+            onTrackers = { trackerList = true }, onTracker = { viewTracker = it }, onOpen = { open = it })
     }
 }
 
 @Composable
-fun Main(game: Game?, err: String?, onRefresh: () -> Unit, onSettings: () -> Unit, onOpen: (Ach) -> Unit) {
+fun Main(game: Game?, err: String?, linked: List<Tracker>, onRefresh: () -> Unit, onSettings: () -> Unit, onTrackers: () -> Unit, onTracker: (Tracker) -> Unit, onOpen: (Ach) -> Unit) {
     val p = LocalP.current
     var filter by remember { mutableIntStateOf(0) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Achievements", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                IconTile(Icons.AutoMirrored.Filled.List, onTrackers); Spacer(Modifier.width(8.dp))
                 IconTile(Icons.Default.Refresh, onRefresh); Spacer(Modifier.width(8.dp)); IconTile(Icons.Default.Settings, onSettings)
             }
         }
         if (err != null) item { Text(err, color = p.sub, modifier = Modifier.fillMaxWidth().card().padding(16.dp)) }
         if (game == null) { if (err == null) item { Text("Loading…", color = p.sub) }; return@LazyColumn }
         item { GameCard(game) }
+        if (linked.isNotEmpty()) item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                linked.forEach { t -> Pill("Save tracker: ${t.name}", true) { onTracker(t) } }
+            }
+        }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("All", "Locked", "Unlocked", "Missable").forEachIndexed { i, t -> Pill(t, filter == i) { filter = i } }
